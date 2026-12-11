@@ -1,0 +1,168 @@
+name: validate-and-promote
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Deploy through this environment (higher environments include all prior stages).
+        required: true
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: payment-processing-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install validation tools
+        run: pip install -r requirements-dev.txt
+      - name: Unit tests and static validation
+        run: |
+          python -m compileall -q src tests
+          pytest -q
+          cfn-lint infra/bootstrap.yaml infra/payment-service.yaml
+          checkov -f infra/bootstrap.yaml --quiet
+          checkov -f infra/payment-service.yaml --quiet
+      - name: Package Lambda artifacts once
+        run: |
+          mkdir -p build
+          (cd src/api && zip -q ../../build/api.zip handler.py)
+          (cd src/worker && zip -q ../../build/worker.zip handler.py)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lambda-packages
+          path: build/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy-dev:
+    if: github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: development
+    outputs:
+      api_endpoint: ${{ steps.deploy.outputs.api_endpoint }}
+      artifact_prefix: ${{ steps.deploy.outputs.artifact_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lambda-packages
+          path: build
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: deploy
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          CFN_EXECUTION_ROLE_ARN: ${{ secrets.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
+        run: |
+          PREFIX="artifacts/${GITHUB_SHA}"
+          aws s3 cp build/api.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/api.zip"
+          aws s3 cp build/worker.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/worker.zip"
+          aws cloudformation deploy \
+            --template-file infra/payment-service.yaml \
+            --stack-name payment-dev \
+            --capabilities CAPABILITY_IAM \
+            --role-arn "${CFN_EXECUTION_ROLE_ARN}" \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides Environment=dev ArtifactBucket="${ARTIFACT_BUCKET}" ApiCodeKey="${PREFIX}/api.zip" WorkerCodeKey="${PREFIX}/worker.zip" LogRetentionDays=14 EnablePointInTimeRecovery=false
+          ENDPOINT="$(aws cloudformation describe-stacks --stack-name payment-dev --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue | [0]" --output text)"
+          echo "api_endpoint=${ENDPOINT}" >> "$GITHUB_OUTPUT"
+          echo "artifact_prefix=${PREFIX}" >> "$GITHUB_OUTPUT"
+
+  smoke-dev:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - name: Verify unauthenticated requests are rejected
+        env:
+          API_ENDPOINT: ${{ needs.deploy-dev.outputs.api_endpoint }}
+        run: |
+          CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${API_ENDPOINT}/payments" -H 'content-type: application/json' -d '{}')"
+          test "$CODE" = "401" || test "$CODE" = "403"
+
+  deploy-staging:
+    if: github.event_name == 'workflow_dispatch' && (inputs.target_environment == 'staging' || inputs.target_environment == 'prod')
+    needs: [deploy-dev, smoke-dev]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lambda-packages
+          path: build
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Promote the exact development artifact to staging
+        env:
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          PREFIX: ${{ needs.deploy-dev.outputs.artifact_prefix }}
+          CFN_EXECUTION_ROLE_ARN: ${{ secrets.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
+        run: |
+          aws s3 cp build/api.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/api.zip"
+          aws s3 cp build/worker.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/worker.zip"
+          aws cloudformation deploy \
+            --template-file infra/payment-service.yaml \
+            --stack-name payment-staging \
+            --capabilities CAPABILITY_IAM \
+            --role-arn "${CFN_EXECUTION_ROLE_ARN}" \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides Environment=staging ArtifactBucket="${ARTIFACT_BUCKET}" ApiCodeKey="${PREFIX}/api.zip" WorkerCodeKey="${PREFIX}/worker.zip" LogRetentionDays=30 EnablePointInTimeRecovery=false
+          ENDPOINT="$(aws cloudformation describe-stacks --stack-name payment-staging --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue | [0]" --output text)"
+          CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${ENDPOINT}/payments" -H 'content-type: application/json' -d '{}')"
+          test "$CODE" = "401" || test "$CODE" = "403"
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && inputs.target_environment == 'prod'
+    needs: [deploy-dev, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lambda-packages
+          path: build
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Promote the exact tested artifact to production
+        env:
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          PREFIX: ${{ needs.deploy-dev.outputs.artifact_prefix }}
+          CFN_EXECUTION_ROLE_ARN: ${{ secrets.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
+        run: |
+          aws s3 cp build/api.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/api.zip"
+          aws s3 cp build/worker.zip "s3://${ARTIFACT_BUCKET}/${PREFIX}/worker.zip"
+          aws cloudformation deploy \
+            --template-file infra/payment-service.yaml \
+            --stack-name payment-prod \
+            --capabilities CAPABILITY_IAM \
+            --role-arn "${CFN_EXECUTION_ROLE_ARN}" \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides Environment=prod ArtifactBucket="${ARTIFACT_BUCKET}" ApiCodeKey="${PREFIX}/api.zip" WorkerCodeKey="${PREFIX}/worker.zip" LogRetentionDays=90 EnablePointInTimeRecovery=true
+          ENDPOINT="$(aws cloudformation describe-stacks --stack-name payment-prod --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue | [0]" --output text)"
+          CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${ENDPOINT}/payments" -H 'content-type: application/json' -d '{}')"
+          test "$CODE" = "401" || test "$CODE" = "403"

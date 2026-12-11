@@ -1,0 +1,6 @@
+{
+  "environment": "prod",
+  "logRetentionDays": 90,
+  "stackName": "payment-prod",
+  "enablePointInTimeRecovery": true
+}

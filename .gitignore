@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+build/
+*.pyc
+.env
+.env.*
+!.env.example
+.aws/
+.serverless/
+.sam/
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+*.zip
+*.log
+
+# Local backups and incomplete Git metadata
+.git.incomplete-backup/
+*.backup

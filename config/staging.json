@@ -1,0 +1,6 @@
+{
+  "environment": "staging",
+  "logRetentionDays": 30,
+  "stackName": "payment-staging",
+  "enablePointInTimeRecovery": false
+}
