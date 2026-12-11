@@ -4,11 +4,12 @@ This is a disposable, synthetic payment-processing portfolio project. It must no
 
 ## Before deployment
 
-1. Choose one AWS Region and use it consistently for every stack and CLI command.
-2. Create an AWS Budget (suggested alert thresholds: 50%, 80%, and 100% of a small monthly target such as USD 5). A budget is an alert, not a hard spending cap, and notifications can lag actual usage.
-3. Check Cost Explorer before deployment so existing account spend is distinguishable from this project.
-4. Deploy `dev` only first. The GitHub Actions workflow runs validation on pushes; deployments are started manually and default to `dev`.
-5. Do not deploy `staging` or `prod` unless you specifically need to demonstrate promotion. The workflow promotes one packaged artifact through the selected stages in the same run.
+1. Choose one AWS Region and use it consistently.
+2. This is an ephemeral lab. No AWS Budget is configured.
+3. Monitor AWS Billing during deployment.
+4. Deploy dev first.
+5. Promote to staging and production only when ready.
+6. Capture evidence and execute cleanup immediately after testing.
 
 ## Resources that can incur charges
 
