@@ -33,7 +33,7 @@ jobs:
       - name: Unit tests and static validation
         run: |
           python -m compileall -q src tests
-          pytest -q
+          python -m pytest -q
           cfn-lint infra/bootstrap.yaml infra/payment-service.yaml
           checkov -f infra/bootstrap.yaml --quiet
           checkov -f infra/payment-service.yaml --quiet
