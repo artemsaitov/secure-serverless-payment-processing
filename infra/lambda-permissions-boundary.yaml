@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Least-privilege permissions boundary for payment-processing
+  API and worker Lambda execution roles.
+
+Resources:
+  LambdaExecutionPermissionsBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: payment-processing-lambda-boundary
+      Description: 'Limits payment-processing Lambda roles to project-specific CloudWatch Logs, DynamoDB, SQS and KMS operations.'
+      Path: /
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+
+          - Sid: WriteLambdaLogs
+            Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/payment-*:*'
+
+          - Sid: AccessPaymentTable
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+            Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/payment-*-payments'
+
+          - Sid: AccessPaymentQueue
+            Effect: Allow
+            Action:
+              - sqs:SendMessage
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+              - sqs:GetQueueAttributes
+            Resource: !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:payment-*-payments'
+
+          - Sid: UseProjectEncryptionKey
+            Effect: Allow
+            Action:
+              - kms:Decrypt
+              - kms:GenerateDataKey
+            Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
+            Condition:
+              StringEquals:
+                aws:ResourceTag/Project: serverless-payment-demo
+
+Outputs:
+  LambdaPermissionsBoundaryArn:
+    Description: ARN used by payment-processing Lambda execution roles.
+    Value: !Ref LambdaExecutionPermissionsBoundary

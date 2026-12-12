@@ -93,8 +93,19 @@ Resources:
               - kms:Describe*
             Resource: '*'
             Condition:
-              ArnLike:
+              StringLike:
                 'kms:EncryptionContext:aws:logs:arn': !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/*/${AWS::StackName}*'
+          - Sid: AllowLambdaUseOfKey
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - kms:Decrypt
+              - kms:GenerateDataKey
+            Resource: '*'
+            Condition:
+              StringLike:
+                'kms:EncryptionContext:aws:lambda:FunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-*'
       Tags:
         - Key: Project
           Value: serverless-payment-demo
@@ -192,6 +203,8 @@ Resources:
   ApiExecutionRole:
     Type: AWS::IAM::Role
     Properties:
+      Path: !Sub '/payment-processing/${Environment}/'
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/payment-processing-lambda-boundary'
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -224,6 +237,8 @@ Resources:
   WorkerExecutionRole:
     Type: AWS::IAM::Role
     Properties:
+      Path: !Sub '/payment-processing/${Environment}/'
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/payment-processing-lambda-boundary'
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:

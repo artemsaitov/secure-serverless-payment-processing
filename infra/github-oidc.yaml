@@ -1,0 +1,163 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  GitHub Actions OIDC federation for the secure serverless
+  payment-processing lab. Creates one OIDC provider and
+  three environment-specific authentication roles.
+
+Parameters:
+  GitHubOwnerName:
+    Type: String
+    Default: artemsaitov
+
+  GitHubOwnerId:
+    Type: String
+    Default: '62581140'
+    AllowedPattern: '^[0-9]+$'
+
+  GitHubRepositoryName:
+    Type: String
+    Default: secure-serverless-payment-processing
+
+  GitHubRepositoryId:
+    Type: String
+    Default: '1493194148'
+    AllowedPattern: '^[0-9]+$'
+
+  GitHubBranch:
+    Type: String
+    Default: main
+
+Resources:
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      Tags:
+        - Key: Project
+          Value: serverless-payment-demo
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  GitHubDevDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: payment-github-dev
+      Path: /payment-processing/
+      Description: GitHub Actions OIDC role for development.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowGitHubDevelopmentEnvironment
+            Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action:
+              - sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': !Sub
+                  - 'repo:${Owner}@${OwnerId}/${Repository}@${RepositoryId}:environment:development'
+                  - Owner: !Ref GitHubOwnerName
+                    OwnerId: !Ref GitHubOwnerId
+                    Repository: !Ref GitHubRepositoryName
+                    RepositoryId: !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_id': !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_owner_id': !Ref GitHubOwnerId
+                'token.actions.githubusercontent.com:ref': !Sub 'refs/heads/${GitHubBranch}'
+                'token.actions.githubusercontent.com:environment': development
+      Tags:
+        - Key: Project
+          Value: serverless-payment-demo
+        - Key: Environment
+          Value: dev
+
+  GitHubStagingDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: payment-github-staging
+      Path: /payment-processing/
+      Description: GitHub Actions OIDC role for staging.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowGitHubStagingEnvironment
+            Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action:
+              - sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': !Sub
+                  - 'repo:${Owner}@${OwnerId}/${Repository}@${RepositoryId}:environment:staging'
+                  - Owner: !Ref GitHubOwnerName
+                    OwnerId: !Ref GitHubOwnerId
+                    Repository: !Ref GitHubRepositoryName
+                    RepositoryId: !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_id': !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_owner_id': !Ref GitHubOwnerId
+                'token.actions.githubusercontent.com:ref': !Sub 'refs/heads/${GitHubBranch}'
+                'token.actions.githubusercontent.com:environment': staging
+      Tags:
+        - Key: Project
+          Value: serverless-payment-demo
+        - Key: Environment
+          Value: staging
+
+  GitHubProdDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: payment-github-prod
+      Path: /payment-processing/
+      Description: GitHub Actions OIDC role for production.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowGitHubProductionEnvironment
+            Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action:
+              - sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': !Sub
+                  - 'repo:${Owner}@${OwnerId}/${Repository}@${RepositoryId}:environment:production'
+                  - Owner: !Ref GitHubOwnerName
+                    OwnerId: !Ref GitHubOwnerId
+                    Repository: !Ref GitHubRepositoryName
+                    RepositoryId: !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_id': !Ref GitHubRepositoryId
+                'token.actions.githubusercontent.com:repository_owner_id': !Ref GitHubOwnerId
+                'token.actions.githubusercontent.com:ref': !Sub 'refs/heads/${GitHubBranch}'
+                'token.actions.githubusercontent.com:environment': production
+      Tags:
+        - Key: Project
+          Value: serverless-payment-demo
+        - Key: Environment
+          Value: prod
+
+Outputs:
+
+  GitHubOidcProviderArn:
+    Description: GitHub Actions OIDC provider ARN.
+    Value: !Ref GitHubOidcProvider
+
+  GitHubDevDeployRoleArn:
+    Description: Development GitHub Actions role ARN.
+    Value: !GetAtt GitHubDevDeployRole.Arn
+
+  GitHubStagingDeployRoleArn:
+    Description: Staging GitHub Actions role ARN.
+    Value: !GetAtt GitHubStagingDeployRole.Arn
+
+  GitHubProdDeployRoleArn:
+    Description: Production GitHub Actions role ARN.
+    Value: !GetAtt GitHubProdDeployRole.Arn
