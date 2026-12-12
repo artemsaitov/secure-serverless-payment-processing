@@ -286,7 +286,6 @@ Resources:
       Architectures: [x86_64]
       MemorySize: 128
       Timeout: 10
-      ReservedConcurrentExecutions: 10
       Role: !GetAtt ApiExecutionRole.Arn
       KmsKeyArn: !GetAtt PaymentKmsKey.Arn
       Code:
@@ -316,7 +315,6 @@ Resources:
       Architectures: [x86_64]
       MemorySize: 128
       Timeout: 30
-      ReservedConcurrentExecutions: 5
       Role: !GetAtt WorkerExecutionRole.Arn
       KmsKeyArn: !GetAtt PaymentKmsKey.Arn
       Code:
