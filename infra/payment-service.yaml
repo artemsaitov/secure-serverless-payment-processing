@@ -277,6 +277,8 @@ Resources:
             comment: "No private resources are accessed; keeping this Lambda outside a VPC avoids unnecessary network infrastructure."
           - id: CKV_AWS_116
             comment: "API Gateway invokes this function synchronously; a Lambda asynchronous-invocation DLQ does not apply."
+          - id: CKV_AWS_115
+            comment: "Reserved concurrency intentionally omitted because of current AWS account concurrency quota. Revisit after quota increase."
     DependsOn: ApiLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-api'
@@ -306,6 +308,8 @@ Resources:
             comment: "No private resources are accessed; keeping this Lambda outside a VPC avoids unnecessary network infrastructure."
           - id: CKV_AWS_116
             comment: "The function consumes PaymentQueue; its SQS RedrivePolicy routes repeated failures to PaymentDeadLetterQueue."
+          - id: CKV_AWS_115
+            comment: "Reserved concurrency intentionally omitted because of current AWS account concurrency quota. Revisit after quota increase."
     DependsOn: WorkerLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-worker'
