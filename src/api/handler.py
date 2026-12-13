@@ -69,6 +69,12 @@ def lambda_handler(event, context):
             for key in ("paymentId", "status", "orderId", "amountMinor", "currency", "createdAt", "processedAt", "processorReference")
             if key in record
         }
+
+        # DynamoDB returns numeric attributes as Decimal.
+        # Payment amounts are stored as integer minor units.
+        if "amountMinor" in result:
+            result["amountMinor"] = int(result["amountMinor"])
+
         return _response(200, result)
 
     if method != "POST":

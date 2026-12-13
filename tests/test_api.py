@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 import pytest
 from botocore.exceptions import ClientError
@@ -115,3 +116,39 @@ def test_get_payment_does_not_disclose_another_customer_record(fake_aws):
         "pathParameters": {"paymentId": payment_id},
     }
     assert handler.lambda_handler(event, None)["statusCode"] == 404
+
+
+def test_get_payment_serializes_dynamodb_decimal(fake_aws):
+    table, _ = fake_aws
+
+    created = handler.lambda_handler(make_event(), None)
+    payment_id = json.loads(created["body"])["paymentId"]
+
+    # Simulate numeric attributes returned by real DynamoDB.
+    table.items[payment_id]["amountMinor"] = Decimal("1250")
+    table.items[payment_id]["status"] = "SUCCEEDED"
+
+    event = {
+        "requestContext": {
+            "http": {"method": "GET"},
+            "authorizer": {
+                "jwt": {
+                    "claims": {"sub": "test-customer"}
+                }
+            },
+        },
+        "pathParameters": {
+            "paymentId": payment_id
+        },
+    }
+
+    result = handler.lambda_handler(event, None)
+    payload = json.loads(result["body"])
+
+    assert result["statusCode"] == 200
+    assert payload["paymentId"] == payment_id
+    assert payload["status"] == "SUCCEEDED"
+    assert payload["amountMinor"] == 1250
+    assert type(payload["amountMinor"]) is int
+    assert payload["currency"] == "USD"
+
