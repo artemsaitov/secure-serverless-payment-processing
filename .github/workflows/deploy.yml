@@ -170,11 +170,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: lambda-packages
-          path: build
-
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
@@ -187,15 +182,6 @@ jobs:
           CFN_EXECUTION_ROLE_ARN: ${{ secrets.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
         run: |
           set -euo pipefail
-
-          test -s build/api.zip
-          test -s build/worker.zip
-
-          aws s3 cp build/api.zip \
-            "s3://${ARTIFACT_BUCKET}/${PREFIX}/api.zip"
-
-          aws s3 cp build/worker.zip \
-            "s3://${ARTIFACT_BUCKET}/${PREFIX}/worker.zip"
 
           aws cloudformation deploy \
             --template-file infra/payment-service.yaml \
@@ -254,11 +240,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: lambda-packages
-          path: build
-
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
@@ -271,15 +252,6 @@ jobs:
           CFN_EXECUTION_ROLE_ARN: ${{ secrets.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
         run: |
           set -euo pipefail
-
-          test -s build/api.zip
-          test -s build/worker.zip
-
-          aws s3 cp build/api.zip \
-            "s3://${ARTIFACT_BUCKET}/${PREFIX}/api.zip"
-
-          aws s3 cp build/worker.zip \
-            "s3://${ARTIFACT_BUCKET}/${PREFIX}/worker.zip"
 
           aws cloudformation deploy \
             --template-file infra/payment-service.yaml \
